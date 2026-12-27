@@ -1,0 +1,14 @@
+server.default_listen_address=127.0.0.1
+server.bolt.enabled=true
+server.bolt.listen_address=127.0.0.1:17687
+server.bolt.advertised_address=127.0.0.1:17687
+server.http.enabled=false
+server.https.enabled=false
+server.directories.data=../../data/graph
+server.directories.logs=../../logs/neo4j
+server.directories.import=runtime/neo4j/import
+server.directories.plugins=runtime/neo4j/plugins
+server.directories.lib=runtime/neo4j/lib
+server.memory.pagecache.size=128m
+dbms.usage_report.enabled=false
+dbms.security.auth_enabled=true

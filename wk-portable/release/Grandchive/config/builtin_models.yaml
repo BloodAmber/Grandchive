@@ -1,0 +1,36 @@
+builtin_models:
+  - id: portable-qwen3-embedding-06b-q8
+    type: Embedding
+    source: remote
+    is_default: true
+    name: Qwen3-Embedding-0.6B
+    description: 标准模式 · 本地 Vulkan GPU 优先，自动回退 CPU · Q8_0 · 1024 维
+    parameters:
+      base_url: http://127.0.0.1:19772/v1
+      api_key: ${WK_EMBED_KEY}
+      provider: openai
+      max_concurrency: 1
+      embedding_parameters:
+        dimension: 1024
+      spec:
+        compat:
+          input_type_field: input_type
+          max_batch_size: 2
+          request_timeout_seconds: 240
+  - id: portable-gte-small-zh-int8
+    type: Embedding
+    source: remote
+    is_default: false
+    name: gte-small-zh
+    description: 轻量模式 · 本地 CPU · INT8 · 512 维
+    parameters:
+      base_url: http://127.0.0.1:19772/v1
+      api_key: ${WK_EMBED_KEY}
+      provider: openai
+      max_concurrency: 1
+      embedding_parameters:
+        dimension: 512
+      spec:
+        compat:
+          input_type_field: input_type
+          request_timeout_seconds: 120

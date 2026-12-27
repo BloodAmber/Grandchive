@@ -1,0 +1,16 @@
+本包供本地个人使用。第三方组件保留各自许可证及版权，详细条款见组件所在目录和原项目。再次分发前请按各项目许可证核对源码提供等义务。
+
+WeKnora — https://github.com/Tencent/WeKnora/tree/f2a246292687a1c16ef0e82e011f714ca50d3679
+原版 Lite 后端及 Vue 前端。便携版新增启动器、Windows 文档转换适配、XLS 合并区域展开、本机监听、OCR 和向量模型适配。DocReader 的 Python 源码随包提供。
+OpenSearch 3.3.2 — https://github.com/opensearch-project/OpenSearch/tree/3.3.2
+Neo4j Community 2025.10.1 — https://github.com/neo4j/neo4j/tree/2025.10.1
+LibreOffice 26.2.7 — https://download.documentfoundation.org/libreoffice/src/26.2.7/
+Temurin OpenJDK 21.0.13.1+2 — https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2
+CPython 3.12.10 — https://www.python.org/downloads/release/python-31210/
+Qwen3-Embedding-0.6B — https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF (Apache-2.0，随附 Q8_0 文件保持原样)
+llama.cpp — https://github.com/ggml-org/llama.cpp/releases/tag/b8280 (MIT，Windows x64 CPU 运行库，另附本地管道调用程序)
+LLVM OpenMP — https://github.com/llvm/llvm-project/tree/main/openmp (随 llama.cpp 发布的 libomp140.x86_64.dll)
+gte-small-zh — https://huggingface.co/thenlper/gte-small-zh/tree/af7bd46fbb00b3a6963c8dd7f1786ddfbfbe973a (MIT，本包转换为 ONNX，词表和全连接层权重量化为 INT8)
+RapidOCR — https://github.com/RapidAI/RapidOCR
+DuckDB 1.5.2 — https://github.com/duckdb/duckdb/tree/v1.5.2
+

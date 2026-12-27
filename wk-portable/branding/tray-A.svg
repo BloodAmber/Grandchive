@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img">
+  <title>Grandchive</title>
+  <rect x="4" y="12" width="248" height="234" rx="23" fill="#000" opacity=".16"/>
+  <rect x="6" y="13" width="244" height="232" rx="21" fill="#fff"/>
+  <path fill="#1e1e1e" fill-rule="evenodd"
+        d="M25 208 119 48H179L204 208H156L152 177H91L74 208Z
+           M108 143H148L141 79Z"/>
+</svg>
