@@ -4,6 +4,7 @@ package portablefs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -19,24 +20,36 @@ var (
 	closeWatch = kernel.NewProc("FindCloseChangeNotification")
 )
 
-// One recursive wait handle per root. A periodic reconciliation in the caller
+// Wait on both directory changes and cancellation. Periodic reconciliation
 // covers disconnects, queue overflow and volumes without notifications.
 func Watch(ctx context.Context, root string, dirty func()) {
 	name, err := windows.UTF16PtrFromString(root)
 	if err != nil {
 		return
 	}
+	stop, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		return
+	}
+	cancelled := make(chan struct{})
+	unregister := context.AfterFunc(ctx, func() {
+		windows.SetEvent(stop)
+		close(cancelled)
+	})
+	defer func() {
+		if !unregister() {
+			<-cancelled
+		}
+		windows.CloseHandle(stop)
+	}()
 	for ctx.Err() == nil {
 		h, _, _ := first.Call(uintptr(unsafe.Pointer(name)), 1, windows.FILE_NOTIFY_CHANGE_FILE_NAME|windows.FILE_NOTIFY_CHANGE_DIR_NAME|windows.FILE_NOTIFY_CHANGE_LAST_WRITE|windows.FILE_NOTIFY_CHANGE_SIZE|windows.FILE_NOTIFY_CHANGE_ATTRIBUTES)
 		if windows.Handle(h) != windows.InvalidHandle {
 			dirty()
 			for ctx.Err() == nil {
-				r, e := windows.WaitForSingleObject(windows.Handle(h), 750)
-				if e != nil {
+				r, e := windows.WaitForMultipleObjects([]windows.Handle{stop, windows.Handle(h)}, false, windows.INFINITE)
+				if e != nil || r != windows.WAIT_OBJECT_0+1 {
 					break
-				}
-				if r == uint32(windows.WAIT_TIMEOUT) {
-					continue
 				}
 				ok, _, _ := next.Call(h)
 				dirty()
@@ -53,6 +66,22 @@ func Watch(ctx context.Context, root string, dirty func()) {
 		}
 	}
 }
+
+// A stalled copy can have a stable size while the writer is still open.
+func OpenSnapshot(name string) (*os.File, error) {
+	p, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: name, Err: err}
+	}
+	return os.NewFile(uintptr(h), name), nil
+}
+
+func WriterBusy(err error) bool { return errors.Is(err, windows.ERROR_SHARING_VIOLATION) }
 
 func Identity(f *os.File) string {
 	var i windows.ByHandleFileInformation

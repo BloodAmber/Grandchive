@@ -28,6 +28,7 @@ type WorkspaceRequest struct {
 	IDs      []string
 	Token    string
 	Revision string
+	Cursor   string
 }
 type treeEntry struct {
 	ID     string `json:"id"`
@@ -60,6 +61,13 @@ func WorkspaceAction(ctx context.Context, svc interfaces.KnowledgeService, kb *t
 		return nil, errors.New("仅单人版文档知识库支持文件同步")
 	}
 	m := s.workspace
+	if req.Action == "status" {
+		var err error
+		req.Cursor, err = m.events.listen(ctx, req.Cursor)
+		if err != nil {
+			return nil, err
+		}
+	}
 	w := m.get(kb.ID)
 	if req.Action == "enable" || req.Action == "pick" {
 		var chosen string
@@ -85,7 +93,7 @@ func WorkspaceAction(ctx context.Context, svc interfaces.KnowledgeService, kb *t
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if req.Action == "status" {
-		return w.status(ctx, req.Revision)
+		return w.status(ctx, req.Revision, req.Cursor)
 	}
 	if err := w.check(); err != nil {
 		w.issue = err.Error()
@@ -147,7 +155,7 @@ func WorkspaceAction(ctx context.Context, svc interfaces.KnowledgeService, kb *t
 	return map[string]bool{"ok": true}, nil
 }
 
-func (w *workspace) status(ctx context.Context, revision string) (any, error) {
+func (w *workspace) status(ctx context.Context, revision, cursor string) (any, error) {
 	rows, err := w.rows(ctx)
 	if err != nil {
 		return nil, err
@@ -170,6 +178,10 @@ func (w *workspace) status(ctx context.Context, revision string) (any, error) {
 	data, _ := json.Marshal([]any{root, w.dirs, entries})
 	rev := fmt.Sprintf("%x", sha256.Sum256(data))
 	out := map[string]any{"root": root, "issue": w.issue, "revision": rev, "pending": len(w.missing), "last": w.last.Unix()}
+	out["cursor"] = cursor
+	if w.writing {
+		out["pending"] = len(w.missing) + 1
+	}
 	if revision != rev {
 		out["dirs"] = w.dirs
 		out["files"] = entries

@@ -81,29 +81,50 @@ def upload(files, name="解析回归", sync=False):
         name=name, type="document", embedding_model_id=model["id"],
         indexing_strategy=dict(keyword_enabled=True, vector_enabled=True, graph_enabled=False)))
     path = "/knowledge-bases/" + kb["data"]["id"]
+    workspace = path + "/knowledge/workspace"
+
+    def status(cursor=None):
+        result = s.call(workspace, json={"action": "status", "cursor": cursor}, headers=s.headers)
+        assert result.get("success") and result["data"]["cursor"], result
+        return result["data"]
+
+    snapshot = status()
     if sync:
-        workspace = path + "/knowledge/workspace"
-        root = Path(s.call(workspace, json={"action": "status"}, headers=s.headers)["data"]["root"])
+        root = Path(snapshot["root"])
         assert root.resolve() == (s.root / "data/workspace" / name).resolve()
         folder = root / "子目录"
         folder.mkdir()
-        for f in files:
+        # A stalled writer must not trigger import, even after a directory notification.
+        started = time.monotonic()
+        contents = files[0].read_bytes()
+        with (folder / files[0].name).open("xb") as writer:
+            writer.write(contents[:100])
+            writer.flush()
+            while not snapshot["pending"]:
+                snapshot = status(snapshot["cursor"])
+                assert time.monotonic() - started < 8, snapshot
+            assert not snapshot["files"] and not snapshot["issue"], snapshot
+            writer.write(contents[100:])
+        print("Open writer deferred, status notification in", round(time.monotonic()-started, 3), "s", flush=True)
+        for f in files[1:]:
             (folder / f.name).write_bytes(f.read_bytes())
-        s.call(workspace, json={"action": "sync"}, headers=s.headers)
     else:
         for f in files:
             s.call(path + "/knowledge/file", files={"file": (f.name, f.read_bytes())})
-    for _ in range(125):
-        rows = s.call(path + "/knowledge?page=1&page_size=30")["data"]
-        if isinstance(rows, dict):
-            rows = rows.get("items") or rows.get("list", [])
-        states = [r["parse_status"] for r in rows]
+    deadline = time.monotonic() + 125
+    while time.monotonic() < deadline:
+        previous = snapshot["cursor"]
+        snapshot = status(previous)
+        assert previous != snapshot["cursor"], "workspace event missing for 20 seconds"
+        states = [r["status"] for r in snapshot["files"]]
         if "failed" in states:
+            rows = s.call(path + "/knowledge?page=1&page_size=30")["data"]
+            if isinstance(rows, dict):
+                rows = rows.get("items") or rows.get("list", [])
             raise RuntimeError([(r["file_name"], r.get("error_message", "")[:200]) for r in rows])
         if states == ["completed"] * len(files):
-            print(name, len(files), "files indexed", flush=True)
+            print(name, len(files), "files parsed", flush=True)
             return path
-        time.sleep(1)
     raise TimeoutError(states)
 
 
@@ -114,14 +135,15 @@ def verify_formats(path):
     ids = {r["file_name"].split(".")[-1].lower(): r["id"] for r in rows}
     assert ids.keys() == FORMAT_CHECKS.keys(), ids
     for ext, (query, expected) in FORMAT_CHECKS.items():
-        for _ in range(12):
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
             hits = s.call(path + "/hybrid-search", json=dict(
                 query_text=query, query=query, match_count=30, disable_vector_match=True))["data"] or []
             matches = [h for h in hits if h["knowledge_id"] == ids[ext]]
             body = "\n".join(h["content"] for h in matches)
             if matches and all(token in body for token in expected):
                 break
-            time.sleep(.5)
+            time.sleep(.1)
         else:
             raise AssertionError((ext, query, expected, body[:800]))
         locators = [loc for h in matches for loc in h.get("source_locators") or []]
@@ -138,13 +160,14 @@ def verify_formats(path):
 
 def verify(path, checks):
     for query, expected in checks:
-        for _ in range(10):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
             hits = s.call(path + "/hybrid-search", json=dict(
                 query_text=query, query=query, match_count=20, disable_vector_match=True))["data"] or []
             content = "\n".join(row["content"] for row in hits)
             if all(value in content for value in expected):
                 break
-            time.sleep(1)
+            time.sleep(.1)
         else:
             raise AssertionError((query, expected, content[:700]))
     print("Keyword retrieval OK", [q for q, _ in checks], flush=True)

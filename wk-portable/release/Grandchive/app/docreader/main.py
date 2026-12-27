@@ -430,6 +430,7 @@ def main():
         )
 
     server.start()
+    embedding_server.ready.set()
 
     logger.info("Server started on port %d", CONFIG.grpc_port)
     logger.info("Server is ready to accept connections")
@@ -440,6 +441,7 @@ def main():
     except KeyboardInterrupt:
         logger.info("Received termination signal, shutting down server")
     finally:
+        embedding_server.ready.clear()
         server.stop(0).wait()
         embedding_server.shutdown()
         embedding_server.server_close()

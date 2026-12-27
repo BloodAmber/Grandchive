@@ -42,6 +42,7 @@ type workspaceManager struct {
 	bindings sync.Map
 	bindMu   sync.Mutex
 	workers  sync.WaitGroup
+	events   *workspaceEvents
 }
 type workspace struct {
 	portableFolder
@@ -55,6 +56,7 @@ type workspace struct {
 	last        time.Time
 	cache       map[string]diskFile
 	missing     map[string]time.Time
+	writing     bool
 	confirm     string
 	fingerprint string
 	deadline    time.Time
@@ -73,14 +75,18 @@ func StartPortableWorkspaces(svc interfaces.KnowledgeService, db *gorm.DB, clean
 	if err := db.Find(&roots).Error; err != nil {
 		return err
 	}
+	events, ok := db.Plugins[workspacePlugin].(*workspaceEvents)
+	if !ok {
+		return errors.New("missing workspace database callbacks")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &workspaceManager{s: s, db: db, ctx: ctx}
+	m := &workspaceManager{s: s, db: db, ctx: ctx, events: events}
 	s.workspace = m
 	s.kbService.(*knowledgeBaseService).workspace = m
 	for _, r := range roots {
 		m.start(r)
 	}
-	cleaner.RegisterWithName("portable workspace", func() error { cancel(); m.workers.Wait(); return nil })
+	cleaner.RegisterWithName("portable workspace", func() error { events.stop(); cancel(); m.workers.Wait(); return nil })
 	return nil
 }
 
@@ -103,8 +109,10 @@ func (m *workspaceManager) start(r portableFolder) *workspace {
 		defer m.workers.Done()
 		tick := time.NewTicker(45 * time.Second)
 		defer tick.Stop()
-		delay := time.NewTimer(350 * time.Millisecond)
+		delay := time.NewTimer(0)
 		defer delay.Stop()
+		var firstChange time.Time
+		retryBusy := 150 * time.Millisecond
 		for {
 			select {
 			case <-ctx.Done():
@@ -112,15 +120,23 @@ func (m *workspaceManager) start(r portableFolder) *workspace {
 			case <-tick.C:
 				delay.Reset(0)
 			case <-w.dirty:
-				delay.Reset(900 * time.Millisecond)
+				if firstChange.IsZero() {
+					firstChange = time.Now()
+				}
+				delay.Reset(min(90*time.Millisecond, 450*time.Millisecond-time.Since(firstChange)))
+				retryBusy = 150 * time.Millisecond
 			case <-delay.C:
+				firstChange = time.Time{}
 				w.mu.Lock()
 				if ctx.Err() == nil {
 					w.reconcile(false)
 				}
-				retry := len(w.missing) > 0 && w.issue == ""
+				writing, retry := w.writing, len(w.missing) > 0 && w.issue == ""
 				w.mu.Unlock()
-				if retry {
+				if writing {
+					delay.Reset(retryBusy)
+					retryBusy = min(3*time.Second, 2*retryBusy)
+				} else if retry {
 					delay.Reset(2500 * time.Millisecond)
 				}
 			}
@@ -478,15 +494,18 @@ func (w *workspace) workerContext() (context.Context, error) {
 	return access.WithKBTaskWrite(context.WithValue(ctx, workspaceOperation{}, true), kb, w.TenantID)
 }
 func (w *workspace) reconcile(force bool) error {
+	defer w.m.events.notify()
 	err := w.scan(force)
+	w.writing = portablefs.WriterBusy(err)
 	issue := ""
-	if err != nil {
+	// A writer may pause for seconds. Do not report a permanent failure.
+	if err == nil {
+		w.last = time.Now()
+	} else if !w.writing {
 		issue = err.Error()
 		if issue != w.issue {
 			logger.Warnf(w.ctx, "Workspace %s: %v", w.ID, err)
 		}
-	} else {
-		w.last = time.Now()
 	}
 	w.issue = issue
 	return err

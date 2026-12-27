@@ -87,6 +87,7 @@ func main() {
 		cfg *config.Config,
 		httpRouter *gin.Engine,
 		resourceCleaner interfaces.ResourceCleaner,
+		knowledgeSvc interfaces.KnowledgeService,
 		systemSettingSvc interfaces.SystemSettingService,
 		modelCatalogSvc *service.ModelCatalogService,
 		asynqCtrl *router.AsynqController,
@@ -100,6 +101,7 @@ func main() {
 			IdleTimeout:       120 * time.Second,
 		}
 
+		server.RegisterOnShutdown(func() { service.StopWorkspaceNotifications(knowledgeSvc) })
 		addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 		listener, err := listenWithRetry(addr, 10, 300*time.Millisecond)
 		if err != nil {

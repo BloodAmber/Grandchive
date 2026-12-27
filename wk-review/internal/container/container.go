@@ -25,6 +25,7 @@ import (
 	_ "github.com/go-sql-driver/mysql" // 给 Doris (database/sql) 注册 MySQL 协议驱动
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
+	osapi "github.com/opensearch-project/opensearch-go/v4/opensearchapi"
 	"github.com/panjf2000/ants/v2"
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/redis/go-redis/v9"
@@ -1208,6 +1209,12 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		sqlDB.SetConnMaxLifetime(time.Duration(10) * time.Minute)
 	}
 
+	if handler.PortableSingleUser() {
+		if err := service.RegisterWorkspaceEvents(db); err != nil {
+			_ = database.CloseDB(db)
+			return nil, err
+		}
+	}
 	return db, nil
 }
 
@@ -1549,6 +1556,34 @@ func initRawFileService(_ *config.Config) (interfaces.FileService, error) {
 	}
 }
 
+// Opening OpenSearch's HTTP port does not imply restored indexes. Keep the
+// API and the workspace workers behind a primary-shard readiness barrier.
+func preparePortableSearch(client *osapi.Client) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	// The upstream driver requests one replica. Auto-expand resolves to zero on a single node.
+	template, err := client.IndexTemplate.Create(ctx, osapi.IndexTemplateCreateReq{
+		IndexTemplate: "weknora_portable",
+		Body:          strings.NewReader(`{"index_patterns":["weknora_*"],"priority":50,"template":{"settings":{"index.auto_expand_replicas":"0-1"}}}`),
+	})
+	if err != nil {
+		return fmt.Errorf("install search index template: %w", err)
+	}
+	if !template.Acknowledged {
+		return fmt.Errorf("search index template was not acknowledged")
+	}
+	health, err := client.Cluster.Health(ctx, &osapi.ClusterHealthReq{
+		Params: osapi.ClusterHealthParams{WaitForStatus: "yellow", Timeout: 75 * time.Second},
+	})
+	if err != nil {
+		return fmt.Errorf("wait for search indexes: %w", err)
+	}
+	if health.TimedOut || (health.Status != "yellow" && health.Status != "green") {
+		return fmt.Errorf("search indexes unavailable: %s", health.Status)
+	}
+	return nil
+}
+
 // initRetrieveEngineRegistry initializes the retrieval engine registry
 // Sets up and configures various search engine backends based on configuration
 // Supports multiple retrieval engines (PostgreSQL, ElasticsearchV7, ElasticsearchV8)
@@ -1677,16 +1712,30 @@ func initRetrieveEngineRegistry(
 		}
 		client, err := openSearchRepo.NewOpenSearchClient(cc)
 		if err != nil {
+			if handler.PortableSingleUser() {
+				return nil, err
+			}
 			log.Errorf("Create opensearch client failed: %v", err)
 		} else if repo, err := openSearchRepo.NewRepository(
 			context.Background(), client, "", nil, openSearchRepo.WithAuditSink(auditSink),
 		); err != nil {
+			if handler.PortableSingleUser() {
+				return nil, err
+			}
 			log.Errorf("Create opensearch repository failed: %v", err)
 		} else if err := registry.Register(
 			retriever.NewKVHybridRetrieveEngine(repo, types.OpenSearchRetrieverEngineType),
 		); err != nil {
+			if handler.PortableSingleUser() {
+				return nil, err
+			}
 			log.Errorf("Register opensearch retrieve engine failed: %v", err)
 		} else {
+			if handler.PortableSingleUser() {
+				if err := preparePortableSearch(client); err != nil {
+					return nil, err
+				}
+			}
 			log.Infof("Register opensearch retrieve engine success")
 		}
 	}

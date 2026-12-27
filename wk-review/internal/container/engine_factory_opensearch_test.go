@@ -9,6 +9,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	search "github.com/Tencent/WeKnora/internal/application/repository/retriever/opensearch"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -27,6 +28,41 @@ func osClusterHandler(distribution, number string, knnInstalled bool) http.Handl
 			return
 		}
 		_, _ = w.Write([]byte(`{"version":{"distribution":"` + distribution + `","number":"` + number + `"}}`))
+	}
+}
+
+func TestPortableSearchReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		reply string
+		ok    bool
+	}{
+		{`{"status":"red"}`, false},
+		{`{"status":"yellow","timed_out":true}`, false},
+		{`{"status":"yellow"}`, true},
+		{`{"status":"green"}`, true},
+	} {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch {
+			case r.Method == "PUT" && r.URL.Path == "/_index_template/weknora_portable":
+				_, _ = w.Write([]byte(`{"acknowledged":true}`))
+			case r.URL.Path == "/_cluster/health" && r.URL.Query().Get("wait_for_status") == "yellow":
+				_, _ = w.Write([]byte(tc.reply))
+			default:
+				t.Errorf("unexpected request %s", r.URL)
+				http.NotFound(w, r)
+			}
+		}))
+		client, err := search.NewOpenSearchClient(&types.ConnectionConfig{Addr: ts.URL})
+		if err != nil {
+			ts.Close()
+			t.Fatal(err)
+		}
+		err = preparePortableSearch(client)
+		ts.Close()
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: %v", tc.reply, err)
+		}
 	}
 }
 

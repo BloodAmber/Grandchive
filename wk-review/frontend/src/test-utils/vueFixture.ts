@@ -26,7 +26,10 @@ export function fixture(
     window, CustomEvent, setTimeout, clearTimeout, setInterval, clearInterval,
     localStorage: storage, sessionStorage: storage,
     requestAnimationFrame: (callback: () => void) => setTimeout(callback, 16),
-    document: { documentElement: { clientHeight: 900 }, querySelector: () => null },
+    AbortController,
+    document: Object.assign(new EventTarget(), {
+      hidden: false, documentElement: { clientHeight: 900 }, querySelector: () => null,
+    }),
   }
   function evaluate(source: string, dependencies: Record<string, unknown>, fallback?: (name: string) => unknown) {
     const exports: any = {}
@@ -65,7 +68,7 @@ export function fixture(
       .replace('return __returned__', '__expose(__returned__); return __returned__')
     const require = createRequire(file)
     const compiled = evaluate(script, {
-      vue, '@/utils/assistantDataChange': dataChange, ...dependencies,
+      vue, '@/utils/assistantDataChange': dataChange, '@/config/portable': { portable: false }, ...dependencies,
     }, name => {
       if (name.endsWith('.vue')) return { default: {} }
       if (name.startsWith('.')) return require(name)
@@ -73,5 +76,5 @@ export function fixture(
     })
     return mount(compiled.default, props)
   }
-  return { window, evaluate, mount, component, dataChange, emit: dataChange.emitAssistantDataChange }
+  return { window, document: globals.document, evaluate, mount, component, dataChange, emit: dataChange.emitAssistantDataChange }
 }

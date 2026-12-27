@@ -18,7 +18,7 @@ function deferred<T>() {
 const tag = (id: string, name = id): Tag => ({ id, name })
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
-async function setup(t: TestContext, initialKbId = 'kb-a') {
+async function setup(t: TestContext, initialKbId = 'kb-a', portable = false) {
   const f = fixture(t)
   const route = vue.reactive({ params: { kbId: initialKbId }, query: {} })
   const cards = vue.ref<any[]>([])
@@ -38,6 +38,7 @@ async function setup(t: TestContext, initialKbId = 'kb-a') {
     return d.promise
   })
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
+    '@/config/portable': { portable },
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn(), info: t.mock.fn() } },
@@ -212,6 +213,26 @@ test('does not cancel the new KB tag load when the switch clears the search box'
 
   await s.tick(350)
   assert.equal(s.tagRequests.length, 3)
+})
+
+test('portable search sends once on Enter, coalesces typing and clears immediately', async (t) => {
+  const s = await setup(t, 'kb-a', true)
+  s.docCalls.length = 0
+  s.vm.docSearchKeyword = 'VIN'
+  s.vm.submitDocumentSearch()
+  await flush()
+  assert.equal(s.docCalls.length, 1)
+  await s.tick(350)
+  assert.equal(s.docCalls.length, 1)
+  s.vm.docSearchKeyword = '0x'
+  s.vm.docSearchKeyword = '0xF190'
+  await s.tick(119)
+  assert.equal(s.docCalls.length, 1)
+  await s.tick(1)
+  assert.equal(s.docCalls.length, 2)
+  s.vm.docSearchKeyword = ''
+  await s.tick(0)
+  assert.equal(s.docCalls.length, 3)
 })
 
 test('cancels pending search debounce timers on KB switch', async (t) => {

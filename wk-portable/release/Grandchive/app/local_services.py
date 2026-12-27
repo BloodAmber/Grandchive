@@ -13,6 +13,7 @@ class EmbeddingServer(HTTPServer):
     def __init__(self, *args):
         super().__init__(*args)
         self.slot = EmbeddingSlot()
+        self.ready = threading.Event()
 
     def service_actions(self):
         self.slot.idle()
@@ -25,6 +26,12 @@ class EmbeddingServer(HTTPServer):
 
 class Encoder(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
+    def do_GET(self):
+        if self.path != '/health':
+            return self.send_error(404)
+        self.send_response(200 if self.server.ready.is_set() else 503)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
     def setup(self):
         super().setup()
         self.connection.settimeout(10)

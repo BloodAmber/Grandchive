@@ -26,7 +26,7 @@ type diskFile struct {
 
 func readDiskFile(full, rel string) (diskFile, error) {
 	var d diskFile
-	f, e := os.Open(full)
+	f, e := portablefs.OpenSnapshot(full)
 	if e != nil {
 		return d, e
 	}
@@ -53,7 +53,7 @@ func readDiskFile(full, rel string) (diskFile, error) {
 // Stream the same multipart input consumed by the normal parser pipeline.
 // Large documents spill into the launcher's private cache/tmp directory.
 func headerForFile(full string, d diskFile) (*multipart.FileHeader, func(), error) {
-	f, e := os.Open(full)
+	f, e := portablefs.OpenSnapshot(full)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -263,6 +263,13 @@ func (w *workspace) scan(force bool) error {
 		if _, ok := files[rel]; ok {
 			delete(w.missing, k.ID)
 			continue
+		}
+		// An unreadable file (e.g. an open writer) still owns its path.
+		// Preserve rename detection for unrelated files in the same batch.
+		if issue != nil {
+			if _, err := os.Lstat(filepath.Join(w.root(), filepath.FromSlash(rel))); !errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 		}
 		if id, ok := ids[k.ID]; ok {
 			missing[k.ID] = k

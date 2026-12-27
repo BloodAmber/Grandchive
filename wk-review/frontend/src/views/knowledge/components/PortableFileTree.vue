@@ -5,7 +5,7 @@ import { workspaceAction, type WorkspaceFile, type WorkspaceStatus } from '../wo
 
 const props = defineProps<{ kb: string; title: string; selected: string; collapsed: boolean; canEdit: boolean; accept: string }>()
 const emit = defineEmits<{
-  select:[string]; preview:[string]; upload:[File[]]; collapse:[]; changed:[]; bound:[boolean]
+  select:[string]; preview:[string]; upload:[File[]]; collapse:[]; changed:[]; activity:[]; bound:[boolean]
 }>()
 type Row = { path:string; name:string; folder:string; file?:WorkspaceFile; depth:number; count:number }
 const root = ref('')
@@ -34,8 +34,9 @@ const current = ref<Row>()
 const confirmInfo = ref<any>()
 const input = ref<HTMLInputElement>()
 let revision = ''
-let seq = 0
 let timer: number
+let subscription: AbortController | undefined
+let cursor: string | undefined
 let gone = false
 let stopDialog: ((ok:boolean)=>void) | undefined
 const join = (a:string,b:string)=>a ? a+'/'+b : b
@@ -116,11 +117,22 @@ function click(r:Row){
   if(props.selected===r.path)toggle(r.path)
   else{expand(r.path);emit('select',r.path)}
 }
-async function refresh(){
-  const ticket=++seq
+async function refresh(wait=false){
+  if(gone)return
+  clearTimeout(timer)
+  subscription?.abort()
+  const controller=new AbortController()
+  subscription=controller
+  let retry=3500
   try{
-    const t=await act<WorkspaceStatus>('status',{revision})
-    if(gone||ticket!==seq)return
+    const t=await workspaceAction<WorkspaceStatus>(props.kb,'status',
+      {revision,cursor:wait?cursor:undefined},controller.signal)
+    if(controller.signal.aborted)return
+    const activity=cursor!==undefined && cursor!==t.cursor
+    cursor=t.cursor
+    // The server holds the next request until a change or a reconciliation
+    // heartbeat. Older servers without a cursor retain timed refreshes.
+    if(cursor!==undefined)retry=0
     root.value=t.root
     issue.value=t.issue
     last.value=t.last
@@ -132,24 +144,34 @@ async function refresh(){
       const changed=!!revision
       revision=t.revision
       if(changed) emit('changed')
+    }else if(activity)emit('activity')
+  }catch(e:any){
+    if(!controller.signal.aborted)issue.value=e?.message||'暂时无法连接本地服务'
+  }finally{
+    if(!controller.signal.aborted){
+      loading.value=false
+      if(!document.hidden&&!gone)timer=window.setTimeout(()=>void refresh(true),retry)
     }
-  }catch(e:any){if(!gone&&ticket===seq)issue.value=e?.message||'暂时无法连接本地服务'}
-  finally{loading.value=false}
+  }
 }
-async function poll(){
-  if(!document.hidden&&!busy.value)await refresh()
-  if(!gone)timer=window.setTimeout(poll,3500)
+function visibilityChanged(){
+  if(document.hidden){
+    clearTimeout(timer)
+    subscription?.abort()
+  }else void refresh()
 }
 function dismiss(){menu.value=undefined}
 function escape(e:KeyboardEvent){if(e.key==='Escape')dismiss()}
 onMounted(()=>{
-  poll()
+  void refresh()
+  document.addEventListener('visibilitychange',visibilityChanged)
   document.addEventListener('pointerdown',dismiss)
   document.addEventListener('keydown',escape)
   window.addEventListener('resize',dismiss)
 })
 onBeforeUnmount(()=>{
-  gone=true;clearTimeout(timer);stopDialog?.(false)
+  gone=true;clearTimeout(timer);subscription?.abort();stopDialog?.(false)
+  document.removeEventListener('visibilitychange',visibilityChanged)
   document.removeEventListener('pointerdown',dismiss)
   document.removeEventListener('keydown',escape)
   window.removeEventListener('resize',dismiss)

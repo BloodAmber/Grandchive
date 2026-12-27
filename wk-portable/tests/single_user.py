@@ -47,16 +47,21 @@ def launcher(legacy=False):
 @contextlib.contextmanager
 def running():
     with (test/"launch.log").open("ab") as log:
+        start_at = log.tell()
         proc = subprocess.Popen([root/"Test.exe","--no-browser"],cwd=root,
                                 creationflags=subprocess.CREATE_NO_WINDOW, stdout=log,stderr=log)
         try:
-            for _ in range(220):
+            deadline = time.monotonic() + 220
+            while time.monotonic() < deadline:
                 if proc.poll() is not None:
                     raise RuntimeError("Test launch failed, see "+str(log.name))
-                if "已就绪" in Path(log.name).read_text("utf8",errors="replace").split("正在安全停止服务")[-1]:
+                if "已就绪" in Path(log.name).read_bytes()[start_at:].decode("utf8", errors="replace"):
                     assert client.get(origin+"/health",timeout=4).ok
                     break
-                time.sleep(1)
+                try:
+                    proc.wait(timeout=.08)
+                except subprocess.TimeoutExpired:
+                    pass
             else:
                 raise TimeoutError("Test startup timed out")
             yield

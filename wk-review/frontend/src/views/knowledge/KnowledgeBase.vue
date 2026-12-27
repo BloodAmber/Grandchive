@@ -1342,18 +1342,19 @@ watch(tagSearchQuery, (newVal, oldVal) => {
   }, 300);
 });
 
+function submitDocumentSearch() {
+  cancelDocSearchDebounce();
+  if (!kbId.value) return;
+  resetPage();
+  void loadKnowledgeFiles(kbId.value);
+}
+
 // 监听文档搜索关键词变化
 watch(docSearchKeyword, (newVal, oldVal) => {
   if (newVal === oldVal) return;
   cancelDocSearchDebounce();
-  docSearchDebounce = window.setTimeout(() => {
-    docSearchDebounce = null;
-    if (kbId.value) {
-      resetPage();
-      loadKnowledgeFiles(kbId.value);
-    }
-  }, 300);
-});
+  docSearchDebounce = window.setTimeout(submitDocumentSearch, newVal ? (portable ? 120 : 300) : 0);
+}, { flush: 'sync' });
 
 // 监听文件类型筛选变化
 watch(selectedFileType, (newVal, oldVal) => {
@@ -1581,7 +1582,7 @@ const needsStatusPolling = (item: KnowledgeCard) => {
 const pollDelayFor = (items: KnowledgeCard[]) =>
   items.length > 0 && items.every(item => (item.stalled_minutes ?? 0) > 0)
     ? STALLED_POLL_INTERVAL_MS
-    : STATUS_POLL_INTERVAL_MS;
+    : portable && portableTree.value ? 8000 : STATUS_POLL_INTERVAL_MS;
 
 const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL_MS) => {
   if (timeout !== null) {
@@ -2652,7 +2653,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             :key="kbId" :kb="kbId" :title="kbInfo.name" :can-edit="canEdit" :selected="selectedFolderPath"
             :collapsed="folderTreeCollapsed" :accept="acceptFileTypes"
             @collapse="handleFolderTreeCollapsedChange(true)" @select="handleFolderSelect" @preview="openSourceDoc"
-            @upload="handleUploadSourceFiles" @changed="refreshWorkspace" @bound="workspaceBound = $event" />
+            @upload="handleUploadSourceFiles" @changed="refreshWorkspace" @bound="workspaceBound = $event"
+            @activity="updateStatus(cardList.filter(needsStatusPolling), 0)" />
           <KbFolderTree v-else-if="!portable && showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
             :loading="folderTreeLoading" :can-edit="canEdit" :root-label="kbInfo?.name"
             @select="handleFolderSelect" @update:collapsed="handleFolderTreeCollapsedChange"
@@ -2687,8 +2689,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                 </nav>
                 <div class="doc-filter-bar__trailing">
                   <t-input v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
-                    :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input" @clear="loadKnowledgeFiles(kbId)"
-                    @enter="loadKnowledgeFiles(kbId)">
+                    :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input"
+                    @enter="submitDocumentSearch">
                     <template #prefix-icon>
                       <t-icon name="search" size="16px" />
                     </template>

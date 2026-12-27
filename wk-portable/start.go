@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 var root, exe, java string
 var k = syscall.NewLazyDLL("kernel32.dll")
 var cancel = make(chan os.Signal, 1)
+var exited = make(chan *run, 4)
 
 const url = "http://127.0.0.1:18780"
 
@@ -95,7 +97,7 @@ func newrun(name, addr, wd, bin string, args []string, env map[string]string) *r
 	p.Close()
 	check(e)
 	t := &run{name: name, addr: addr, cmd: c, done: make(chan struct{}), stop: w, log: f}
-	go func() { c.Wait(); close(t.done) }()
+	go func() { c.Wait(); close(t.done); exited <- t }()
 	return t
 }
 func (s *run) shutdown() {
@@ -108,17 +110,16 @@ func (s *run) shutdown() {
 	if !s.started {
 		until := time.Now().Add(20 * time.Second)
 		for time.Now().Before(until) {
+			if ready(s.addr) {
+				break
+			}
 			select {
 			case <-s.done:
 				s.stop.Close()
 				s.log.Close()
 				return
-			default:
+			case <-time.After(probeInterval):
 			}
-			if ready(s.addr) {
-				break
-			}
-			time.Sleep(200 * time.Millisecond)
 		}
 	}
 	s.stop.Close()
@@ -185,7 +186,15 @@ func openURL() {
 }
 
 var quiet bool
-var client = http.Client{Timeout: 2 * time.Second}
+
+// Bound failed loopback connections separately from HTTP response time.
+const probeInterval = 75 * time.Millisecond
+
+var dialer = net.Dialer{Timeout: 85 * time.Millisecond}
+var client = http.Client{
+	Timeout:   2 * time.Second,
+	Transport: &http.Transport{DialContext: dialer.DialContext},
+}
 
 func ready(addr string) bool {
 	if strings.HasPrefix(addr, "http") {
@@ -193,10 +202,11 @@ func ready(addr string) bool {
 		if e != nil {
 			return false
 		}
-		r.Body.Close()
+		defer r.Body.Close()
+		io.Copy(io.Discard, r.Body)
 		return r.StatusCode == 200
 	}
-	c, e := net.DialTimeout("tcp", "127.0.0.1:"+addr, time.Second)
+	c, e := dialer.Dial("tcp", "127.0.0.1:"+addr)
 	if e != nil {
 		return false
 	}
@@ -211,25 +221,87 @@ func stopping() bool {
 		return exists(path("cache", "stop"))
 	}
 }
-func wait(s *run, seconds int) bool {
-	end := time.Now().Add(time.Duration(seconds) * time.Second)
-	for time.Now().Before(end) {
-		if stopping() {
-			return false
+
+// Keep supporting cache/stop from --stop and external supervisors. Watch the
+// containing directory before the first check so a concurrent stop isn't lost.
+func watchStop() {
+	h, _, _ := k.NewProc("FindFirstChangeNotificationW").Call(uintptr(unsafe.Pointer(wide(path("cache")))), 0, 1)
+	watching := syscall.Handle(h) != syscall.InvalidHandle
+	if watching {
+		defer k.NewProc("FindCloseChangeNotification").Call(h)
+	}
+	for !exists(path("cache", "stop")) {
+		if !watching {
+			time.Sleep(250 * time.Millisecond) // Volumes without change notifications.
+			continue
 		}
+		_, err := syscall.WaitForSingleObject(syscall.Handle(h), syscall.INFINITE)
+		ok, _, _ := k.NewProc("FindNextChangeNotification").Call(h)
+		watching = err == nil && ok != 0
+	}
+	select {
+	case cancel <- os.Interrupt:
+	default:
+	}
+}
+
+// Probes run independently. Starting the API and enabling the tray are both
+// barriers: every dependency has to be ready and still alive.
+func waitAll(limit time.Duration, services ...*run) bool {
+	ctx, stop := context.WithTimeout(context.Background(), limit)
+	defer stop()
+	results := make(chan *run, len(services))
+	for _, s := range services {
+		go func(s *run) {
+			for ctx.Err() == nil {
+				if ready(s.addr) {
+					results <- s
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(probeInterval):
+				}
+			}
+		}(s)
+	}
+	for range services {
 		select {
-		case <-s.done:
+		case <-cancel:
+			return false
+		case s := <-exited:
 			panic(s.name + " 启动失败，请查看 logs/" + s.name + ".log")
-		default:
-		}
-		if ready(s.addr) {
+		case <-ctx.Done():
+			for _, s := range services {
+				if !s.started {
+					panic(s.name + " 启动超时，请查看 logs/" + s.name + ".log")
+				}
+			}
+		case s := <-results:
 			s.started = true
 			log.Println("已启动", s.name)
-			return true
 		}
-		time.Sleep(450 * time.Millisecond)
 	}
-	panic(s.name + " 启动超时，请查看 logs/" + s.name + ".log")
+	select {
+	case s := <-exited:
+		panic(s.name + " 启动失败，请查看 logs/" + s.name + ".log")
+	default:
+		return !stopping()
+	}
+}
+
+func graphConfig(template string) string {
+	render := strings.ReplaceAll(template, "../../", "")
+	// A private, single-node instance has no external Bolt clients to wait
+	// for after the API drains. Keep explicit overrides and normal checkpoints.
+	const setting = "internal.dbms.bolt.netty_server_shutdown_quiet_period"
+	for _, line := range strings.Split(render, "\n") {
+		if name, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(name) == setting {
+			return render
+		}
+	}
+	return render + "\n" + setting + "=0\n"
 }
 func start() {
 	for _, d := range []string{"data", "data/database", "data/documents", "data/search", "logs", "logs/neo4j", "logs/opensearch", "cache/tmp", "cache/profile", "runtime/opensearch/bin", "runtime/neo4j/plugins", "runtime/neo4j/import"} {
@@ -262,6 +334,7 @@ func start() {
 		}
 	}()
 	os.Remove(path("cache", "stop"))
+	go watchStop()
 	tray, err := startTray()
 	if err != nil {
 		if !quiet {
@@ -300,7 +373,7 @@ func start() {
 	neo := path("runtime", "neo4j")
 	tpl, err := os.ReadFile(path("config", "neo4j.template"))
 	check(err)
-	render := strings.ReplaceAll(string(tpl), "../../", "")
+	render := graphConfig(string(tpl))
 	check(os.WriteFile(filepath.Join(neo, "conf", "neo4j.conf"), []byte(render), 0600))
 	oshome := path("runtime", "opensearch")
 	var api, graph, search, reader *run
@@ -321,9 +394,9 @@ func start() {
 	if stopping() {
 		return
 	}
-	ja := []string{"-XX:-UsePerfData", "-XX:ActiveProcessorCount=2", "-Dfile.encoding=UTF-8", "-Djava.io.tmpdir=" + path("cache/tmp"), "-Duser.home=" + path("cache/profile")}
-	search = newrun("OpenSearch", "http://127.0.0.1:19270", oshome, java, append(ja, "-Xms256m", "-Xmx768m", "-XX:+UseG1GC", "-Djava.security.manager=allow", "--add-modules=jdk.incubator.vector", "-javaagent:agent/opensearch-agent.jar", "-Dlog4j.shutdownHookEnabled=false", "-Dopensearch", "-Dopensearch.path.home="+oshome, "-Dopensearch.path.conf="+filepath.Join(oshome, "config"), "-Dopensearch.distribution.type=zip", "-Dopensearch.bundled_jdk=false", "-Djava.library.path="+filepath.Join(oshome, "plugins/opensearch-knn/lib"), "-cp", "lib/*", "org.opensearch.bootstrap.OpenSearch", "-Epath.data="+path("data/search"), "-Epath.logs="+path("logs/opensearch")), map[string]string{"OPENSEARCH_HOME": oshome, "OPENSEARCH_TMPDIR": path("cache/tmp")})
-	reader = newrun("DocReader", "19771", root, path("runtime/python/python.exe"), []string{"-B", "-X", "utf8", "-u", "-m", "docreader.main"}, map[string]string{"DOCREADER_GRPC_PORT": "19771", "GRPC_AUTH_TOKEN": sec.Reader, "WK_EMBED_KEY": embedKey, "DOCREADER_GRPC_MAX_WORKERS": "2", "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "1", "PYTHONUTF8": "1", "WEKNORA_ROOT": root})
+	ja := []string{"-XX:-UsePerfData", "-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=2", "-Dfile.encoding=UTF-8", "-Djava.io.tmpdir=" + path("cache/tmp"), "-Duser.home=" + path("cache/profile")}
+	search = newrun("OpenSearch", "19270", oshome, java, append(ja, "-Xms256m", "-Xmx768m", "-XX:+UseG1GC", "-Djava.security.manager=allow", "--add-modules=jdk.incubator.vector", "-javaagent:agent/opensearch-agent.jar", "-Dlog4j.shutdownHookEnabled=false", "-Dopensearch", "-Dopensearch.path.home="+oshome, "-Dopensearch.path.conf="+filepath.Join(oshome, "config"), "-Dopensearch.distribution.type=zip", "-Dopensearch.bundled_jdk=false", "-Djava.library.path="+filepath.Join(oshome, "plugins/opensearch-knn/lib"), "-cp", "lib/*", "org.opensearch.bootstrap.OpenSearch", "-Epath.data="+path("data/search"), "-Epath.logs="+path("logs/opensearch")), map[string]string{"OPENSEARCH_HOME": oshome, "OPENSEARCH_TMPDIR": path("cache/tmp")})
+	reader = newrun("DocReader", "http://127.0.0.1:19772/health", root, path("runtime/python/python.exe"), []string{"-B", "-X", "utf8", "-u", "-m", "docreader.main"}, map[string]string{"DOCREADER_GRPC_PORT": "19771", "GRPC_AUTH_TOKEN": sec.Reader, "WK_EMBED_KEY": embedKey, "DOCREADER_GRPC_MAX_WORKERS": "2", "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "1", "PYTHONUTF8": "1", "WEKNORA_ROOT": root})
 	neoenv := map[string]string{"NEO4J_HOME": root, "NEO4J_CONF": filepath.Join(neo, "conf")}
 	if stopping() {
 		return
@@ -338,37 +411,25 @@ func start() {
 		}
 	}
 	graph = newrun("Neo4j", "17687", neo, java, append(ja, "-Xms128m", "-Xmx512m", "-XX:+UseG1GC", "--add-opens=java.base/java.nio=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED", "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-cp", "lib/*", "org.neo4j.server.Neo4jCommunity", "--home-dir="+root, "--config-dir="+filepath.Join(neo, "conf"), "--console-mode"), neoenv)
-	if !wait(reader, 120) || !wait(graph, 120) || !wait(search, 150) {
+	if !waitAll(150*time.Second, reader, graph, search) {
 		return
 	}
-	// The upstream driver requests one replica. Auto-expand resolves to zero on a single node.
-	tplReq, _ := http.NewRequest("PUT", "http://127.0.0.1:19270/_index_template/weknora_portable", strings.NewReader(`{"index_patterns":["weknora_*"],"priority":50,"template":{"settings":{"index.auto_expand_replicas":"0-1"}}}`))
-	tplReq.Header.Set("Content-Type", "application/json")
-	if r, err := (&http.Client{Timeout: 8 * time.Second}).Do(tplReq); err == nil {
-		r.Body.Close()
-	}
+	// The API can initialize its local storage during shard recovery. It
+	// verifies the search engine and all primaries before binding its port.
 	api = newrun("Grandchive", url+"/health", root, path("app/Grandchive-service.exe"), nil, map[string]string{
 		"WEKNORA_PORTABLE_SINGLE_USER": "1", "DISABLE_REGISTRATION": "true",
 		"WEKNORA_TENANT_SELF_SERVICE_CREATION_ENABLED": "false",
 		"JIEBA_DICT_DIR": "./app/dict", "ENV_FILE": path("config/portable.env"), "NEO4J_PASSWORD": sec.Graph, "GRPC_AUTH_TOKEN": sec.Reader, "WK_EMBED_KEY": embedKey, "SYSTEM_AES_KEY": sec.AES, "JWT_SECRET": sec.JWT})
-	if !wait(api, 100) {
-		return
-	}
-	if stopping() {
+	if !waitAll(100*time.Second, api) {
 		return
 	}
 	tray.update(trayReady)
 	log.Println("已就绪", url)
 	openURL()
-	for !stopping() {
-		for _, s := range []*run{api, graph, reader, search} {
-			select {
-			case <-s.done:
-				panic(s.name + " 意外停止，请查看 logs。")
-			default:
-			}
-		}
-		time.Sleep(500 * time.Millisecond)
+	select {
+	case <-cancel:
+	case s := <-exited:
+		panic(s.name + " 意外停止，请查看 logs。")
 	}
 }
 func main() {
