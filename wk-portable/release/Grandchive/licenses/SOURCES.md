@@ -1,6 +1,6 @@
-# Grandchive 0.1.00 · 组件来源
+# Grandchive 0.1.01 · 组件来源
 
-[Grandchive 的源码和构建说明](https://github.com/BloodAmber/Grandchive/tree/v0.1.00)包含 Windows 启动器、界面、后端、文档解析和向量模型适配代码。上游基础版本为 [Tencent WeKnora f2a2462](https://github.com/Tencent/WeKnora/tree/f2a246292687a1c16ef0e82e011f714ca50d3679)。
+[Grandchive 的源码和构建说明](https://github.com/BloodAmber/Grandchive/tree/v0.1.01)包含 Windows 启动器、界面、后端、文档解析和向量模型适配代码。上游基础版本为 [Tencent WeKnora f2a2462](https://github.com/Tencent/WeKnora/tree/f2a246292687a1c16ef0e82e011f714ca50d3679)。
 
 各独立组件沿用其原始许可。上游的版权信息见本目录的 LICENSE、THIRD_PARTY_NOTICES.md 和 licenses 子目录，另见各组件目录下的许可文件。下列链接提供与本发行版相对应的源码。随包提供的运行库选取自上游发行文件，保留其版本标识。Grandchive 通过本地进程调用数据库、Java 和文档转换程序。
 

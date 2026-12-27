@@ -2,7 +2,7 @@
 
 Windows 本地文档知识库。把开发规范、诊断定义表和测试报告放进同一个文件树，既可以搜索 `0xF190` 这类工程编号，也可以用“如何读取车辆识别码”找相关段落。
 
-**[下载 0.1.00 · Windows x64 便携包](https://github.com/BloodAmber/Grandchive/releases/download/v0.1.00/Grandchive-0.1.00-Windows-x64.zip)** · [发布说明与 SHA-256](https://github.com/BloodAmber/Grandchive/releases/tag/v0.1.00) · [使用说明](wk-portable/release/Grandchive/使用说明.txt) · [构建指南](BUILD.md)
+**[下载 0.1.01 · Windows x64 便携包](https://github.com/BloodAmber/Grandchive/releases/download/v0.1.01/Grandchive-0.1.01-Windows-x64.zip)** · [发布说明与 SHA-256](https://github.com/BloodAmber/Grandchive/releases/tag/v0.1.01) · [使用说明](wk-portable/release/Grandchive/使用说明.txt) · [构建指南](BUILD.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/Grandchive-Dark.png">
@@ -19,7 +19,7 @@ Windows 本地文档知识库。把开发规范、诊断定义表和测试报告
 ## 文件和检索
 
 - **目录同步**　默认目录在 `data/workspace`。可在文件树里展开文件夹、拖动、重命名和按目录导入。文件树删除已同步的文件或文件夹时，默认移入 Windows 回收站。外部同步目录需要单独备份。
-- **文档解析**　支持常见 Office 文件、PDF、扫描页和表格。包内包含文档解析、旧格式转换和 OCR 组件。涉及编号和表格数值时请核对原件。
+- **文档解析**　支持常见 Office 文件、PDF、扫描页和表格。0.1.01 新增 DOCM、XLSM、PPTM、ODT、ODS、ODP、RTF、XLSB 和 XLTX，导入时不会执行 VBA 宏。包内包含文档解析、旧格式转换和 OCR 组件。涉及编号和表格数值时请核对原件。
 - **本地检索**　OpenSearch 提供关键词和向量检索。默认 Qwen3-Embedding-0.6B 使用 Vulkan 加速，显卡不可用时回退到 CPU。低配置设备可选 CPU 版 gte-small-zh。不同向量模型的索引不能混用。
 - **模型与图谱**　可通过 OpenAI 兼容接口单选或多选添加对话模型。包内提供 Neo4j，实体抽取还需要在知识库里启用对应功能。模型能否识别图片、执行工具调用取决于具体服务。
 

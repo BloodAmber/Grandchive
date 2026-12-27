@@ -1,6 +1,6 @@
 # 从源码构建 Windows 便携版
 
-本仓库提供 Grandchive 的应用源码。构建以 Windows x64 为目标，使用固定版本的第三方运行库。模型权重、OpenSearch、Neo4j、Java、Python、LibreOffice 等运行文件来自本项目的[正式发行包](https://github.com/BloodAmber/Grandchive/releases/download/v0.1.00/Grandchive-0.1.00-Windows-x64.zip)。恢复脚本会核对完整 SHA-256，仅导入依赖文件，启动器、后端和网页由本地源码编译。此流程不从零编译第三方依赖。
+本仓库提供 Grandchive 的应用源码。构建以 Windows x64 为目标，使用固定版本的第三方运行库。模型权重、OpenSearch、Neo4j、Java、Python、LibreOffice 等运行文件来自本项目的[0.1.00 基础发行包](https://github.com/BloodAmber/Grandchive/releases/download/v0.1.00/Grandchive-0.1.00-Windows-x64.zip)。恢复脚本会核对完整 SHA-256，仅导入依赖文件，启动器、后端和网页由本地源码编译。此流程不从零编译第三方依赖。
 
 ## 开发环境
 
@@ -13,7 +13,7 @@
 
 ## 构建
 
-把正式包保存到仓库根目录，在该目录执行以下命令。使用独立 PowerShell 进程，让每一步的工具环境互不影响。
+把上面链接的 0.1.00 基础包保存到仓库根目录，在该目录执行以下命令。使用独立 PowerShell 进程，让每一步的工具环境互不影响。
 
 ```powershell
 Set-Location wk-portable
@@ -41,7 +41,7 @@ powershell.exe -NoProfile -File ./dev.ps1 package
 
 ```powershell
 . ./buildenv.ps1
-$archive = '../outputs/Grandchive-0.1.00-Windows-x64.zip'
+$archive = '../outputs/Grandchive-0.1.01-Windows-x64.zip'
 python.exe -B -X utf8 tests/grandchive_icons.py $archive
 python.exe -B -X utf8 -u tests/document_integration.py $archive
 python.exe -B -X utf8 -u tests/dual_package.py $archive
