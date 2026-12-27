@@ -46,6 +46,7 @@ def convert(office, kit, folder, suffix):
     target = {
         "doc": "docx", "wps": "docx", "ppt": "pptx", "dps": "pptx",
         "xls": "xlsx", "et": "xlsx", "ods": "xlsx", "xlsx": "xlsx",
+        "odt": "docx", "rtf": "docx", "odp": "pptx", "xlsb": "xlsx",
     }[suffix]
     source = folder / ("input." + suffix)
     output = folder / ("result." + target)

@@ -62,7 +62,7 @@ def word_sample():
 
 def test_word():
     engine, = [e for e in registry.list_engines() if e["name"] == "anydoc"]
-    assert engine["available"] and engine["file_types"] == ["doc", "docx", "wps"]
+    assert engine["available"] and set(engine["file_types"]) == {"doc", "docx", "wps", "docm", "odt", "rtf"}
     source = word_sample()
     doc = read("规范.docx", source)
     assert doc.metadata.get("word_parser") == "anydoc", doc.metadata

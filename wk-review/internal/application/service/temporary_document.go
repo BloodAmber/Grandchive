@@ -26,8 +26,9 @@ const (
 
 var temporaryDocumentExtensions = map[string]struct{}{
 	".docx": {}, ".doc": {}, ".wps": {}, ".pdf": {}, ".ppt": {}, ".pptx": {}, ".dps": {}, ".epub": {}, ".mhtml": {},
-	".xmind": {},
-	".xlsx":  {}, ".xls": {}, ".et": {},
+	".xmind": {}, ".docm": {}, ".odt": {}, ".rtf": {}, ".pptm": {}, ".odp": {},
+	".xlsm": {}, ".xlsb": {}, ".xltx": {}, ".ods": {},
+	".xlsx": {}, ".xls": {}, ".et": {},
 	".md": {}, ".markdown": {}, ".txt": {}, ".csv": {}, ".json": {}, ".xml": {}, ".yaml": {}, ".yml": {}, ".log": {}, ".html": {},
 	".jpg": {}, ".jpeg": {}, ".png": {}, ".gif": {}, ".bmp": {}, ".tiff": {}, ".webp": {},
 	".mp3": {}, ".wav": {}, ".m4a": {}, ".flac": {}, ".ogg": {}, ".aac": {},

@@ -319,22 +319,23 @@ func TestApplyParserRuleOverrides_XLSXFirstRowAsHeader(t *testing.T) {
 	}
 }
 
-func TestApplyParserRuleOverrides_XLSFileType(t *testing.T) {
+func TestApplyParserRuleOverrides_SpreadsheetFileTypes(t *testing.T) {
 	t.Parallel()
 
 	enabled := true
+	extensions := []string{"xlsx", "xls", "et", "xlsm", "xlsb", "xltx", "ods"}
 	config := types.ChunkingConfig{
 		ParserEngineRules: []types.ParserEngineRule{{
-			FileTypes:            []string{"xlsx", "xls"},
+			FileTypes:            extensions,
 			Engine:               "builtin",
 			XLSXFirstRowAsHeader: &enabled,
 		}},
 	}
-	overrides := map[string]string{}
-
-	applyParserRuleOverrides(overrides, config, "xls")
-
-	require.Equal(t, "true", overrides[xlsxFirstRowAsHeaderOverride])
+	for _, ext := range extensions {
+		overrides := map[string]string{}
+		applyParserRuleOverrides(overrides, config, ext)
+		require.Equal(t, "true", overrides[xlsxFirstRowAsHeaderOverride], ext)
+	}
 }
 
 func TestApplyParserRuleOverrides_NormalizesFileTypeCase(t *testing.T) {

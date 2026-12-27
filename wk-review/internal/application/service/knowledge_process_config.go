@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -34,7 +35,7 @@ func applyParserRuleOverrides(
 	fileType string,
 ) {
 	fileType = normalizeParserFileType(fileType)
-	if fileType != "xlsx" && fileType != "xls" && fileType != "et" {
+	if !slices.Contains(types.SpreadsheetParserExtensions, fileType) {
 		return
 	}
 	rule := config.ResolveParserEngineRule(fileType)

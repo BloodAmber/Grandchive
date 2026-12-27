@@ -210,3 +210,26 @@ func TestParsingPatchKeepsVLMAndQuestionOptions(t *testing.T) {
 	assert.Equal(t, "keep me", result.Config.QuestionGenerationConfig.CustomInstructions)
 	assert.Nil(t, result.VLM)
 }
+
+func TestSpreadsheetParserPatchPreservesPerFormatHeader(t *testing.T) {
+	engine := "builtin"
+	yes, no := true, false
+	cfg := types.ChunkingConfig{ParserEngineRules: []types.ParserEngineRule{
+		{FileTypes: []string{"xlsx"}, Engine: engine, XLSXFirstRowAsHeader: &yes},
+		{FileTypes: []string{"xlsm", "ods"}, Engine: engine, XLSXFirstRowAsHeader: &no},
+	}}
+	patch := PatchKnowledgeBaseRequest{ParserEngine: &engine, ParserFileTypes: []string{".XLSM", "xltx"}}
+	require.NoError(t, applyParserRoutingPatch(&cfg, patch, nil))
+	require.Equal(t, &yes, cfg.ResolveParserEngineRule("xlsx").XLSXFirstRowAsHeader)
+	require.Equal(t, &no, cfg.ResolveParserEngineRule("xlsm").XLSXFirstRowAsHeader)
+	require.Nil(t, cfg.ResolveParserEngineRule("xltx").XLSXFirstRowAsHeader)
+	patch.ParserFileTypes = []string{"ods", "xlsb"}
+	patch.ParserXLSXFirstRowAsHeader = &yes
+	require.NoError(t, applyParserRoutingPatch(&cfg, patch, nil))
+	for _, ext := range patch.ParserFileTypes {
+		require.Equal(t, &yes, cfg.ResolveParserEngineRule(ext).XLSXFirstRowAsHeader)
+	}
+	require.Equal(t, &no, cfg.ResolveParserEngineRule("xlsm").XLSXFirstRowAsHeader)
+	patch.ParserFileTypes = []string{"docm"}
+	require.Error(t, applyParserRoutingPatch(&cfg, patch, nil))
+}

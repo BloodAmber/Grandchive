@@ -24,7 +24,11 @@ test('resolvePreviewKind covers office, tables, html, media, and code', () => {
   assert.equal(resolvePreviewKind('htm'), 'html')
   assert.equal(resolvePreviewKind('csv'), 'excel')
   assert.equal(resolvePreviewKind('tsv'), 'excel')
-  assert.equal(resolvePreviewKind('xlsx'), 'excel')
+  for (const ext of ['xlsx', 'xlsm', 'xlsb', 'ods', 'xltx']) {
+    assert.equal(resolvePreviewKind(ext), 'excel')
+  }
+  assert.equal(resolvePreviewKind('docm'), 'docx')
+  assert.equal(resolvePreviewKind('pptm'), 'pptx')
   assert.equal(resolvePreviewKind('pdf'), 'pdf')
   assert.equal(resolvePreviewKind('docx'), 'docx')
   assert.equal(resolvePreviewKind('pptx'), 'pptx')

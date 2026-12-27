@@ -26,7 +26,7 @@ const maxZipEntryBytes = 64 << 20
 // SupportsStructure reports whether StructureUnits can read fileType.
 func SupportsStructure(fileType string) bool {
 	switch normalizeType(fileType) {
-	case "docx", "docm", "pptx", "pptm", "xlsx", "xlsm", "csv", "epub":
+	case "docx", "docm", "pptx", "pptm", "xlsx", "xlsm", "xltx", "csv", "epub":
 		return true
 	}
 	return false
@@ -51,7 +51,7 @@ func StructureUnits(fileType string, data []byte) ([]Unit, error) {
 		return docxUnits(data)
 	case "pptx", "pptm":
 		return pptxUnits(data)
-	case "xlsx", "xlsm":
+	case "xlsx", "xlsm", "xltx":
 		return xlsxUnits(data)
 	case "csv":
 		return csvUnits(data)

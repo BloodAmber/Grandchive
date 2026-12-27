@@ -41,13 +41,13 @@ register('pdf', ['pdf'])
 // formats, while the docx/pptx previewers only parse OOXML (ZIP/XML) and
 // would fail with a raw zip error; leaving them unregistered degrades to the
 // unsupported-preview state with a download entry instead.
-register('docx', ['docx'])
-register('pptx', ['pptx'])
+register('docx', ['docx', 'docm'])
+register('pptx', ['pptx', 'pptm'])
 register('image', [
   'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'tiff', 'tif', 'svg', 'svgz',
   'ico', 'avif', 'apng', 'jfif', 'pjpeg', 'pjp', 'heic', 'heif',
 ])
-register('excel', ['xlsx', 'xls', 'csv', 'tsv', 'tab'])
+register('excel', ['xlsx', 'xls', 'xlsm', 'xlsb', 'xltx', 'ods', 'csv', 'tsv', 'tab'])
 register('markdown', ['md', 'markdown', 'mdown', 'mkd', 'mdx'])
 register('html', ['html', 'htm', 'xhtml'])
 register('audio', ['mp3', 'wav', 'm4a', 'flac', 'ogg', 'oga', 'aac', 'opus', 'weba'])
@@ -91,6 +91,15 @@ const MIME_BY_EXT: Record<string, string> = {
   dps: 'application/vnd.ms-powerpoint',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   xls: 'application/vnd.ms-excel',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+  xlsb: 'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
+  xltx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+  docm: 'application/vnd.ms-word.document.macroEnabled.12',
+  pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odt: 'application/vnd.oasis.opendocument.text',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  rtf: 'application/rtf',
   et: 'application/vnd.ms-excel',
   csv: 'text/csv',
   tsv: 'text/tab-separated-values',

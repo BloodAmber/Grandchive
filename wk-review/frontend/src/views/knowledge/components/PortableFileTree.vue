@@ -101,7 +101,7 @@ const destinations = computed(()=>[...structure.value.nodes.keys()].filter(p=>{
   const r=current.value
   return !r || r.file || (p!==r.path && !p.startsWith(r.path+'/'))
 }).sort(cn.compare))
-const icons:Record<string,string>={pdf:'pdf',doc:'word',docx:'word',xls:'excel',xlsx:'excel',csv:'excel',ppt:'powerpoint',pptx:'powerpoint',md:'markdown',jpg:'image',png:'image',json:'json'}
+const icons:Record<string,string>={pdf:'pdf',doc:'word',docx:'word',docm:'word',odt:'word',rtf:'word',wps:'word',xls:'excel',xlsx:'excel',xlsm:'excel',xlsb:'excel',xltx:'excel',ods:'excel',et:'excel',csv:'excel',ppt:'powerpoint',pptx:'powerpoint',pptm:'powerpoint',odp:'powerpoint',dps:'powerpoint',md:'markdown',jpg:'image',png:'image',json:'json'}
 const fileIcon=(r:Row)=>icons[r.name.split('.').pop()?.toLowerCase()||'']||'txt'
 const toggle=(p:string)=>{if(closed.value.has(p))closed.value.delete(p);else closed.value.add(p)}
 function expand(p:string){

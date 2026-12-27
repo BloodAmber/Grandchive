@@ -32,6 +32,8 @@ func TestIsSupportedImportExtension(t *testing.T) {
 		{" .XLSX ", true},
 		{"XMIND", true},
 		{"xlsm", true},
+		{"XLSB", true},
+		{".xltx", true},
 		{"docm", true},
 		{"pptm", true},
 		{"odt", true},

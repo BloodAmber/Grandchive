@@ -1,6 +1,6 @@
 """Test a clean Grandchive ZIP on alternate ports, including OCR and restart.
 
-Run from wk-portable with buildenv.ps1, a ZIP path and, optionally, a path
+Run from wk-portable with buildenv.ps1, frontend dependencies, a ZIP path and, optionally, a path
 to the local synthetic diagnostic document suite (samples/ subdirectory).
 """
 from pathlib import Path
@@ -11,6 +11,19 @@ from zipfile import ZipFile
 
 import single_user as s
 import dual_package as dual
+
+
+FORMAT_CHECKS = {
+    "docm": ("诊断时限", ["~~100 ms~~", "50 ms", r"\frac{V}{I}"]),
+    "pptm": ("ReviewNote4", ["Waveform4", "ReviewNote4"]),
+    "xlsm": ("SignalXLSM", ["00123", "87.5%", "=B2+1"]),
+    "xltx": ("SignalXLTX", ["00123", "87.5%", "=B2+1"]),
+    "xlsb": ("BusSignal", ["00123", "U0012"]),
+    "ods": ("Percent", ["15.5%"]),
+    "odt": ("struck", ["~~struck~~"]),
+    "odp": ("mention", ["North | 42", "Second slide notes mention the table."]),
+    "rtf": ("roots", [r"\sqrt", r"\frac"]),
+}
 
 
 def stage():
@@ -25,6 +38,18 @@ def stage():
     assert not list((s.root / "runtime/office/program").glob("soffice.*exe"))
     program = s.root / "runtime/python/python.exe"
     subprocess.run([program, "-B", "-X", "utf8", "-u", s.base / "tests/document_parsers.py"],
+                   check=True, cwd=s.root, timeout=140)
+    # SheetJS in the frontend toolchain writes actual BIFF12 records.
+    subprocess.run(["node.exe", "-e", """
+const xlsx = require('xlsx')
+const book = xlsx.utils.book_new()
+const sheet = xlsx.utils.aoa_to_sheet([['编号', '值'], ['BusSignal', 42], [], [null, '00123']])
+sheet['!merges'] = [xlsx.utils.decode_range('A2:A4')]
+xlsx.utils.book_append_sheet(book, sheet, '诊断')
+xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([['DTC', 'U0012']]), 'NETWORK')
+xlsx.writeFile(book, process.argv[1], {bookType: 'xlsb'})
+""", s.test / "probe.xlsb"], cwd=s.base.parent / "wk-review/frontend", check=True, timeout=30)
+    subprocess.run([program, "-B", "-X", "utf8", "-u", s.base / "tests/document_formats.py", s.test],
                    check=True, cwd=s.root, timeout=140)
     subprocess.run([program, "-B", "-X", "utf8", "-c", """
 import sys
@@ -43,18 +68,31 @@ def engines():
     result = s.call("/system/parser-engines")
     assert result["connected"]
     entry, = [e for e in result["data"] if e["Name"] == "anydoc"]
-    assert entry["Available"] and set(entry["FileTypes"]) == {"doc", "docx", "wps"}, entry
-    print("AnyDoc available once for Word", flush=True)
+    assert entry["Available"] and set(entry["FileTypes"]) == {"doc", "docx", "wps", "docm", "odt", "rtf"}, entry
+    available = {e["Name"]: set(e["FileTypes"]) for e in result["data"] if e["Available"]}
+    assert FORMAT_CHECKS.keys() <= available["builtin"], available
+    assert {"pptm", "odp"} <= available["markitdown"], available
+    print("All nine formats advertised by available engines", flush=True)
 
 
-def upload(files):
+def upload(files, name="解析回归", sync=False):
     model = dual.models()["gte-small-zh"]
     kb = s.call("/knowledge-bases", json=dict(
-        name="解析回归", type="document", embedding_model_id=model["id"],
+        name=name, type="document", embedding_model_id=model["id"],
         indexing_strategy=dict(keyword_enabled=True, vector_enabled=True, graph_enabled=False)))
     path = "/knowledge-bases/" + kb["data"]["id"]
-    for f in files:
-        s.call(path + "/knowledge/file", files={"file": (f.name, f.read_bytes())})
+    if sync:
+        workspace = path + "/knowledge/workspace"
+        root = Path(s.call(workspace, json={"action": "status"}, headers=s.headers)["data"]["root"])
+        assert root.resolve() == (s.root / "data/workspace" / name).resolve()
+        folder = root / "子目录"
+        folder.mkdir()
+        for f in files:
+            (folder / f.name).write_bytes(f.read_bytes())
+        s.call(workspace, json={"action": "sync"}, headers=s.headers)
+    else:
+        for f in files:
+            s.call(path + "/knowledge/file", files={"file": (f.name, f.read_bytes())})
     for _ in range(125):
         rows = s.call(path + "/knowledge?page=1&page_size=30")["data"]
         if isinstance(rows, dict):
@@ -63,10 +101,39 @@ def upload(files):
         if "failed" in states:
             raise RuntimeError([(r["file_name"], r.get("error_message", "")[:200]) for r in rows])
         if states == ["completed"] * len(files):
-            print(len(files), "files indexed", flush=True)
+            print(name, len(files), "files indexed", flush=True)
             return path
         time.sleep(1)
     raise TimeoutError(states)
+
+
+def verify_formats(path):
+    rows = s.call(path + "/knowledge?page=1&page_size=30")["data"]
+    if isinstance(rows, dict):
+        rows = rows.get("items") or rows.get("list", [])
+    ids = {r["file_name"].split(".")[-1].lower(): r["id"] for r in rows}
+    assert ids.keys() == FORMAT_CHECKS.keys(), ids
+    for ext, (query, expected) in FORMAT_CHECKS.items():
+        for _ in range(12):
+            hits = s.call(path + "/hybrid-search", json=dict(
+                query_text=query, query=query, match_count=30, disable_vector_match=True))["data"] or []
+            matches = [h for h in hits if h["knowledge_id"] == ids[ext]]
+            body = "\n".join(h["content"] for h in matches)
+            if matches and all(token in body for token in expected):
+                break
+            time.sleep(.5)
+        else:
+            raise AssertionError((ext, query, expected, body[:800]))
+        locators = [loc for h in matches for loc in h.get("source_locators") or []]
+        if ext in ("xlsm", "xltx", "xlsb", "ods"):
+            assert any(loc.get("sheet") and loc.get("row_start") for loc in locators), (ext, locators)
+        if ext in ("pptm", "odp"):
+            page = 4 if ext == "pptm" else 2
+            assert any(loc.get("slide") == page for loc in locators), (ext, locators)
+    hits = s.call(path + "/hybrid-search", json=dict(
+        query_text="诊断时限", query="诊断时限", match_count=15, disable_keywords_match=True))["data"] or []
+    assert any(h["knowledge_id"] == ids["docm"] and "50 ms" in h["content"] for h in hits)
+    print("Office retrieval by file ID, row and slide locations, DOCM vector search OK", flush=True)
 
 
 def verify(path, checks):
@@ -105,11 +172,18 @@ if __name__ == "__main__":
         engines()
         path = upload(files)
         verify(path, checks)
+        cases = [s.test / ("probe." + ext) for ext in FORMAT_CHECKS]
+        imported = upload(cases, "格式上传")
+        verify_formats(imported)
+        synced = upload(cases, "格式同步", sync=True)
+        verify_formats(synced)
     dual.check_free()
     s.client.headers.pop("Authorization", None)
     with s.running():
         assert uid == s.signin()
         engines()
         verify(path, checks)
+        verify_formats(imported)
+        verify_formats(synced)
     dual.check_free()
     print("PASS: archive, import, scan OCR, keyword and vector retrieval, restart")

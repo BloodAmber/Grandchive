@@ -52,6 +52,7 @@ let sessionEpoch = 0;
 const supportedTypes = ref([
   // Documents
   '.pdf', '.doc', '.docx', '.wps', '.xls', '.xlsx', '.et', '.ppt', '.pptx', '.dps', '.epub', '.mhtml', '.xmind',
+  '.docm', '.odt', '.rtf', '.xlsm', '.xlsb', '.xltx', '.ods', '.pptm', '.odp',
   // Text
   '.txt', '.md', '.csv', '.json', '.xml', '.html',
 	'.markdown', '.yaml', '.yml', '.log',

@@ -298,6 +298,9 @@ type ChunkingConfig struct {
 	TableMetadataInstructions string `yaml:"table_metadata_instructions,omitempty" json:"table_metadata_instructions,omitempty" extensions:"x-agent,x-agent-detail,x-agent-max-bytes=4000"`
 }
 
+// SpreadsheetParserExtensions share the first-row header setting.
+var SpreadsheetParserExtensions = []string{"xlsx", "xls", "et", "xlsm", "xlsb", "xltx", "ods"}
+
 // defaultParserEngineByType maps file types the builtin/simple engines cannot
 // parse to a docreader engine that can. Types omitted here keep empty-string
 // routing (Go simple formats, otherwise docreader builtin) unless

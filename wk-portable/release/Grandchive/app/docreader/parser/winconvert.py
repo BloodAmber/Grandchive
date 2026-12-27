@@ -19,7 +19,8 @@ log = logging.getLogger(__name__)
 IDLE_SECONDS = 60
 TIMEOUT_SECONDS = 60
 _FORMATS = {"doc": "docx", "wps": "docx", "ppt": "pptx", "dps": "pptx",
-            "xls": "xlsx", "xlsx": "xlsx", "et": "xlsx", "ods": "xlsx"}
+            "xls": "xlsx", "xlsx": "xlsx", "et": "xlsx", "ods": "xlsx",
+            "odt": "docx", "rtf": "docx", "odp": "pptx", "xlsb": "xlsx"}
 
 # Per-worker settings. No system proxy, application-level proxy or Windows
 # profile settings are modified. Crash reporting used to perform DNS lookups

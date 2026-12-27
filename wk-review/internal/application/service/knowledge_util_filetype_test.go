@@ -68,7 +68,7 @@ func TestImportExtensionSetIsSharedAcrossPaths(t *testing.T) {
 	want := []string{
 		"bmp", "csv", "doc", "docm", "docx", "dps", "epub", "et", "flac", "gif", "htm", "html", "jpeg", "jpg",
 		"json", "m4a", "markdown", "md", "mhtml", "mp3", "odp", "ods", "odt", "ogg", "pdf", "png", "ppt",
-		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "wps", "xls", "xlsm", "xlsx", "xmind",
+		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "wps", "xls", "xlsb", "xlsm", "xlsx", "xltx", "xmind",
 	}
 	exts := secutils.SupportedImportExtensions()
 	if !slices.Equal(exts, want) {

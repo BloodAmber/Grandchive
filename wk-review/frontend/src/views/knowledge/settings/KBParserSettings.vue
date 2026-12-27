@@ -137,9 +137,9 @@ const fileTypeGroups = computed(() => {
   const groups: { key: string; label: string; icon: string; extensions: string[] }[] = []
 
   const pdfExts = ['pdf'].filter(e => ft.has(e))
-  const officeExts = ['docx', 'doc', 'wps'].filter(e => ft.has(e))
-  const pptExts = ['pptx', 'ppt', 'dps'].filter(e => ft.has(e))
-  const excelExts = ['xlsx', 'xls', 'et'].filter(e => ft.has(e))
+  const officeExts = ['docx', 'doc', 'wps', 'docm', 'odt', 'rtf'].filter(e => ft.has(e))
+  const pptExts = ['pptx', 'ppt', 'dps', 'pptm', 'odp'].filter(e => ft.has(e))
+  const excelExts = ['xlsx', 'xls', 'et', 'xlsm', 'xlsb', 'xltx', 'ods'].filter(e => ft.has(e))
   const ebookExts = ['epub'].filter(e => ft.has(e))
   const webArchiveExts = ['mhtml'].filter(e => ft.has(e))
   const csvExts = ['csv'].filter(e => ft.has(e))
@@ -229,6 +229,8 @@ const pinnedEngineByFileType: Record<string, string> = {
   ppt: 'markitdown',
   pptx: 'markitdown',
   dps: 'markitdown',
+  pptm: 'markitdown',
+  odp: 'markitdown',
 }
 
 function defaultEngineForFileType(

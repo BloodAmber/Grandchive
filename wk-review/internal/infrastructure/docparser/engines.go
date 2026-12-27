@@ -36,7 +36,7 @@ func init() {
 	RegisterEngine(&simpleEngine{})
 	// Portable builds discover the Word parser through DocReader. Registering
 	// the unlinked Go stub would mask its availability and intercept reads.
-	if !portableWordParser() {
+	if !portableDocReader() {
 		RegisterEngine(&anydocEngine{})
 	}
 	RegisterEngine(&weKnoraCloudEngine{})
@@ -46,7 +46,7 @@ func init() {
 	RegisterEngine(&paddleOCRVLCloudEngine{})
 }
 
-func portableWordParser() bool {
+func portableDocReader() bool {
 	return !anydoc.Available() && os.Getenv("WEKNORA_PORTABLE_SINGLE_USER") == "1"
 }
 
@@ -63,8 +63,13 @@ func portableWordParser() bool {
 // default for the one type anydoc cannot model.
 func preferAnydocWhenAvailable(fileType string) string {
 	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
-	if portableWordParser() && (ft == "docx" || ft == "doc" || ft == "wps") {
-		return AnydocEngineName
+	if portableDocReader() {
+		switch ft {
+		case "docx", "doc", "wps", "docm", "odt", "rtf":
+			return AnydocEngineName
+		case "pptm", "odp":
+			return "markitdown"
+		}
 	}
 	if IsSimpleFormat(ft) || ft == "pdf" {
 		return ""
@@ -86,13 +91,17 @@ func (e *builtinEngine) Name() string { return BuiltinEngineName }
 func (e *builtinEngine) Description() string { return "DocReader built-in parser engine" }
 
 func (e *builtinEngine) FileTypes(_ bool) []string {
-	return []string{
+	formats := []string{
 		"docx", "doc", "wps", "pdf", "md", "markdown", "xlsx", "xls", "et",
 		"pptx", "ppt", "dps", "epub",
 		"html", "htm", "mhtml", "xmind",
 		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp",
 		"mp3", "wav", "m4a", "flac", "ogg",
 	}
+	if portableDocReader() {
+		formats = append(formats, "docm", "odt", "rtf", "pptm", "odp", "xlsm", "xltx", "xlsb", "ods")
+	}
+	return formats
 }
 
 func (e *builtinEngine) CheckAvailable(docreaderConnected bool, _ map[string]string) (bool, string) {

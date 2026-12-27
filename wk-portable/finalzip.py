@@ -77,6 +77,7 @@ def verify():
         assert required<=names.keys() and not retired.intersection(names)
         assert all(keep_component(n) for n in names)
         assert {'app/docreader/parser/officekit_worker.py', 'app/docreader/parser/anydoc_word.py',
+                'app/docreader/parser/office_formats.py',
                 'runtime/office/program/mergedlo.dll', 'runtime/python/Lib/site-packages/anydoc/_anydoc.pyd',
                 'licenses/licenses/anydoc-MIT.txt'} <= names.keys()
         assert not [n for n in names if n.lower().endswith(('keys.json','auth.ini','.db','.log','.msi','.keystore'))]

@@ -12,6 +12,9 @@ from docreader.parser.image_parser import ImageParser
 from docreader.parser.markdown_parser import MarkdownParser
 from docreader.parser.markitdown_parser import MarkitdownParser
 from docreader.parser.mhtml_parser import MHTMLParser
+from docreader.parser.office_formats import (
+    NativeOfficeWordParser, OfficeSheetParser, OfficeSlidesParser, OfficeWordParser,
+)
 from docreader.parser.opendataloader_parser import (
     OpenDataLoaderParser,
     opendataloader_available,
@@ -30,6 +33,11 @@ _DEFAULT_ENGINE_BY_TYPE = {
     "doc": "anydoc",
     "docx": "anydoc",
     "wps": "anydoc",
+    "docm": "anydoc",
+    "odt": "anydoc",
+    "rtf": "anydoc",
+    "pptm": "markitdown",
+    "odp": "markitdown",
     "ppt": "markitdown",
     "pptx": "markitdown",
     "dps": "markitdown",
@@ -165,6 +173,9 @@ def _build_default_registry() -> ParserEngineRegistry:
         BUILTIN_ENGINE,
         {
             "docx": Docx2Parser,
+            **dict.fromkeys(("docm", "odt", "rtf"), OfficeWordParser),
+            **dict.fromkeys(("xlsm", "xltx", "xlsb", "ods"), OfficeSheetParser),
+            **dict.fromkeys(("pptm", "odp"), OfficeSlidesParser),
             "doc": DocParser,
             "wps": DocParser,
             "pdf": PDFParser,
@@ -202,6 +213,7 @@ def _build_default_registry() -> ParserEngineRegistry:
             "xls": MarkitdownParser,
             "et": MarkitdownParser,
             "csv": MarkitdownParser,
+            **dict.fromkeys(("pptm", "odp"), OfficeSlidesParser),
         },
         description="MarkItDown 解析引擎（微软 MarkItDown 库）",
     )
@@ -218,8 +230,9 @@ def _build_default_registry() -> ParserEngineRegistry:
 
     reg.register(
         "anydoc",
-        {ext: AnyDocWordParser for ext in ("doc", "docx", "wps")},
-        description="AnyDoc 0.2.5 · Word / WPS",
+        {**dict.fromkeys(("doc", "docx", "wps"), AnyDocWordParser),
+         **dict.fromkeys(("docm", "odt", "rtf"), NativeOfficeWordParser)},
+        description="AnyDoc 0.2.5 · Word / WPS / ODT / RTF",
         check_available=anydoc_available,
     )
 

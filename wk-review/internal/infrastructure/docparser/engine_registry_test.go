@@ -14,9 +14,9 @@ func TestPortableWordDefaults(t *testing.T) {
 	}
 	t.Setenv("WEKNORA_PORTABLE_SINGLE_USER", "1")
 	for ext, want := range map[string]string{
-		".DOC": "anydoc", "docx": "anydoc", "wps": "anydoc",
-		"ppt": "markitdown", "pptx": "markitdown", "dps": "markitdown",
-		"xls": "", "xlsx": "", "et": "", "pdf": "",
+		".DOC": "anydoc", "docx": "anydoc", "wps": "anydoc", "docm": "anydoc", "odt": "anydoc", "rtf": "anydoc",
+		"ppt": "markitdown", "pptx": "markitdown", "dps": "markitdown", "odp": "markitdown", ".PPTM": "markitdown",
+		"xls": "", "xlsx": "", "et": "", "pdf": "", "xlsm": "", "xltx": "", "ods": "", "xlsb": "",
 	} {
 		if got := types.DefaultParserEngine(ext); got != want {
 			t.Errorf("%q default = %q, want %q", ext, got, want)
