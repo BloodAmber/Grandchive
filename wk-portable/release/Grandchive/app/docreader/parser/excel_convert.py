@@ -58,6 +58,9 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
         return None
     if not content.startswith((_XLS_MAGIC, _ZIP_MAGIC)):
         return None
+    if os.name == "nt":
+        from docreader.parser.winconvert import convert_office
+        return convert_office(content, suffix)
     soffice = find_soffice()
     if not soffice:
         return None
@@ -130,8 +133,6 @@ def normalize_excel_bytes(content: bytes, file_type: str | None = None) -> bytes
 
 
 def find_soffice() -> Optional[str]:
-    if os.name == "nt":
-        return str(Path(os.environ["WEKNORA_ROOT"]) / "runtime/office/program/soffice.com")
     possible_paths = [
         "/usr/bin/soffice",
         "/usr/lib/libreoffice/program/soffice",

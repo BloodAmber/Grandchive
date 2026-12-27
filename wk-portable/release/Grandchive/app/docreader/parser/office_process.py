@@ -19,7 +19,7 @@ class SandboxExecutor:
 
     def execute_in_sandbox(self, cmd: list[str]) -> tuple:
         if sys.platform == "win32":
-            return self._portable_office(cmd)
+            raise RuntimeError("Windows Office conversion uses the private DLL worker")
         if sys.platform == "linux":
             launcher = [
                 sys.executable,
@@ -47,35 +47,6 @@ class SandboxExecutor:
                 HOME=home, TMPDIR=home, XDG_CACHE_HOME=home, XDG_CONFIG_HOME=home
             )
             return self._run(launcher + cmd, env)
-
-    def _portable_office(self, cmd):
-        # Only the bundled converter. No shell, no interactive Office, no service credentials.
-        from urllib.parse import urlsplit, unquote
-        base = Path(os.environ["WEKNORA_ROOT"]).resolve()
-        exe = base / "runtime/office/program/soffice.com"
-        tmp = (base / "cache/tmp").resolve()
-        if (len(cmd) != 8 or Path(cmd[0]).resolve() != exe or cmd[1] != "--headless"
-            or not cmd[2].startswith("-env:UserInstallation=file:///") or cmd[3] != "--convert-to"
-            or cmd[4] not in {"docx","xlsx","pptx"} or cmd[5] != "--outdir"):
-            raise RuntimeError("Unsupported portable conversion")
-        profile = Path(unquote(urlsplit(cmd[2].split("=",1)[1]).path).lstrip("/")).resolve()
-        for p in (profile, Path(cmd[6]).resolve(), Path(cmd[7]).resolve()):
-            if not p.is_relative_to(tmp) or p == tmp:
-                raise RuntimeError("Converter path must be in the private temporary directory")
-        prefs = profile / "user"
-        prefs.mkdir(parents=True,exist_ok=True)
-        (prefs / "registrymodifications.xcu").write_text('''<?xml version="1.0" encoding="UTF-8"?>
-<oor:items xmlns:oor="http://openoffice.org/2001/registry">
-<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
-<item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item>
-<item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item>
-<item oor:path="/org.openoffice.Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments"><prop oor:name="AutoCheckEnabled" oor:op="fuse"><value>false</value></prop></item>
-</oor:items>''',encoding='utf8')
-        env = {k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","TEMP","TMP","PATH","APPDATA","LOCALAPPDATA","USERPROFILE") if k in os.environ}
-        env.update(SAL_DISABLESKIA="1", SAL_DISABLE_OPENCL="1",SAL_DISABLE_JAVA="1")
-        from .winconvert import convert
-        return convert([cmd[0],"--norestore","--nodefault","--nofirststartwizard",*cmd[1:]],
-                       profile,env,min(60,self.default_timeout))
 
     def _run(self, cmd, env):
         is_posix = os.name == "posix"

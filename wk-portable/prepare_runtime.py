@@ -4,6 +4,7 @@ import hashlib
 import shutil
 from pathlib import Path
 from zipfile import ZipFile
+from document_runtime import install_anydoc, keep_component
 
 BASE = Path(__file__).resolve().parent
 DEST = BASE / "release" / "Grandchive"
@@ -28,7 +29,7 @@ def restore(archive):
             if not i.filename.startswith('Grandchive/'):
                 raise ValueError('Unexpected archive layout')
             rel = i.filename[len('Grandchive/'):]
-            if i.is_dir() or not rel.startswith(prefixes):
+            if i.is_dir() or not rel.startswith(prefixes) or not keep_component(rel):
                 continue
             if rel.startswith('licenses/') and not rel.endswith('.zip'):
                 continue
@@ -41,6 +42,7 @@ def restore(archive):
             with z.open(i) as f, target.open('xb') as output:
                 shutil.copyfileobj(f, output, length=1024*1024)
             count += 1
+    install_anydoc(DEST)
     print(f'Restored {count} files. Build launcher, backend and web to create the application.')
 
 if __name__=='__main__':

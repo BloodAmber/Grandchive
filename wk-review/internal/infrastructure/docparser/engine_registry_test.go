@@ -8,6 +8,22 @@ import (
 	"github.com/Tencent/WeKnora/internal/utils"
 )
 
+func TestPortableWordDefaults(t *testing.T) {
+	if anydoc.Available() {
+		t.Skip("portable build uses the Python binding")
+	}
+	t.Setenv("WEKNORA_PORTABLE_SINGLE_USER", "1")
+	for ext, want := range map[string]string{
+		".DOC": "anydoc", "docx": "anydoc", "wps": "anydoc",
+		"ppt": "markitdown", "pptx": "markitdown", "dps": "markitdown",
+		"xls": "", "xlsx": "", "et": "", "pdf": "",
+	} {
+		if got := types.DefaultParserEngine(ext); got != want {
+			t.Errorf("%q default = %q, want %q", ext, got, want)
+		}
+	}
+}
+
 // Locally advertised parser formats must pass the shared import gate used by
 // direct uploads, URL imports, workers and datasource connectors (#4598).
 // Check metadata even when a converter is not linked into this test build.

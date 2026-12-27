@@ -39,6 +39,9 @@ def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | N
     """Convert legacy PowerPoint bytes to PPTX using LibreOffice, if available."""
     if suffix not in (".ppt", ".dps") or not is_ole_compound(content):
         return None
+    if os.name == "nt":
+        from docreader.parser.winconvert import convert_office
+        return convert_office(content, suffix)
     soffice = find_soffice()
     if not soffice:
         return None
@@ -118,6 +121,5 @@ def normalize_ppt_bytes(content: bytes, file_type: str | None) -> tuple[bytes, s
 
     raise ValueError(
         "Legacy PowerPoint (.ppt/.dps) is not supported by MarkItDown directly; "
-        "LibreOffice is required to convert it to .pptx. Install LibreOffice "
-        "(soffice) in the docreader environment or upload .pptx instead."
+        "The bundled converter could not read this file. Check the original or upload .pptx."
     )

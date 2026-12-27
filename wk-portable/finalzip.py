@@ -1,6 +1,7 @@
 from pathlib import Path
 from zipfile import ZipFile,ZIP_DEFLATED,ZIP_STORED
 import sys,time,hashlib,struct
+from document_runtime import keep_component
 p=Path('release/Grandchive')
 outputs=Path(__file__).resolve().parent.parent/'outputs'
 version=Path('VERSION').read_text('ascii').strip()
@@ -9,6 +10,7 @@ if 'make' not in sys.argv and len(sys.argv)>1:
     out=Path(sys.argv[1]).resolve()
 def keep(n):
     n=n.lower()
+    if not keep_component(n):return False
     if n.startswith('cache/'):return n.startswith("cache/profile/.duckdb/extensions/") and n.split('/')[-1] in ('excel.duckdb_extension','excel.duckdb_extension.info','spatial.duckdb_extension','spatial.duckdb_extension.info')
     if n.startswith(('data/','logs/','runtime/poi/','runtime/opensearch/logs/','runtime/opensearch/data/','runtime/neo4j/logs/','runtime/neo4j/data/','runtime/neo4j/run/','runtime/office/share/scripts/')):return False
     if n.startswith(('app/docreader/container_entrypoint','app/docreader/makefile','app/docreader/init_token.py','app/docreader/pyproject','app/docreader/readme','app/docreader/.','runtime/opensearch/config/opensearch.keystore','config/models.json.example','config/builtin_models.yaml.example')):return False
@@ -73,6 +75,10 @@ def verify():
     with ZipFile(out) as z:
         names=entries(z)
         assert required<=names.keys() and not retired.intersection(names)
+        assert all(keep_component(n) for n in names)
+        assert {'app/docreader/parser/officekit_worker.py', 'app/docreader/parser/anydoc_word.py',
+                'runtime/office/program/mergedlo.dll', 'runtime/python/Lib/site-packages/anydoc/_anydoc.pyd',
+                'licenses/licenses/anydoc-MIT.txt'} <= names.keys()
         assert not [n for n in names if n.lower().endswith(('keys.json','auth.ini','.db','.log','.msi','.keystore'))]
         assert not [n for n in names if n.startswith(('data/','logs/')) and not n.endswith('/')]
         assert not [n for n in names if n.startswith('app/web/assets/weknora-')]

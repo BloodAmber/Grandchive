@@ -2,6 +2,7 @@ import logging
 from typing import Callable, Dict, List, Optional, Tuple, Type
 
 from docreader.parser.base_parser import BaseParser
+from docreader.parser.anydoc_word import AnyDocWordParser, available as anydoc_available
 from docreader.parser.doc_parser import DocParser
 from docreader.parser.docx2_parser import Docx2Parser
 from docreader.parser.epub_parser import EPUBParser
@@ -26,6 +27,9 @@ BUILTIN_ENGINE = "builtin"
 # engine (including empty / builtin) cannot parse them, route to this engine
 # instead of raising ValueError — PPT/PPTX/CSV are markitdown-only.
 _DEFAULT_ENGINE_BY_TYPE = {
+    "doc": "anydoc",
+    "docx": "anydoc",
+    "wps": "anydoc",
     "ppt": "markitdown",
     "pptx": "markitdown",
     "dps": "markitdown",
@@ -212,10 +216,12 @@ def _build_default_registry() -> ParserEngineRegistry:
         unavailable_hint="请安装 opendataloader-pdf 与 Java 11+",
     )
 
-    # NOTE: Engine listing is managed by Go-side engine registry
-    # (docparser.ListAllEngines). The Python list_engines method is kept for
-    # backward compatibility with the gRPC ListEngines RPC but the Go app
-    # no longer calls it. MinerU engines are handled natively by Go.
+    reg.register(
+        "anydoc",
+        {ext: AnyDocWordParser for ext in ("doc", "docx", "wps")},
+        description="AnyDoc 0.2.5 · Word / WPS",
+        check_available=anydoc_available,
+    )
 
     return reg
 

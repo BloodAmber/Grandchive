@@ -2,6 +2,7 @@ package docparser
 
 import (
 	"context"
+	"os"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser/anydoc"
@@ -33,12 +34,20 @@ func init() {
 	types.SetPreferParserEngine(preferAnydocWhenAvailable)
 	RegisterEngine(&builtinEngine{})
 	RegisterEngine(&simpleEngine{})
-	RegisterEngine(&anydocEngine{})
+	// Portable builds discover the Word parser through DocReader. Registering
+	// the unlinked Go stub would mask its availability and intercept reads.
+	if !portableWordParser() {
+		RegisterEngine(&anydocEngine{})
+	}
 	RegisterEngine(&weKnoraCloudEngine{})
 	RegisterEngine(&mineruEngine{})
 	RegisterEngine(&mineruCloudEngine{})
 	RegisterEngine(&paddleOCRVLEngine{})
 	RegisterEngine(&paddleOCRVLCloudEngine{})
+}
+
+func portableWordParser() bool {
+	return !anydoc.Available() && os.Getenv("WEKNORA_PORTABLE_SINGLE_USER") == "1"
 }
 
 // preferAnydocWhenAvailable is the type-level default override: when the
@@ -54,6 +63,9 @@ func init() {
 // default for the one type anydoc cannot model.
 func preferAnydocWhenAvailable(fileType string) string {
 	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
+	if portableWordParser() && (ft == "docx" || ft == "doc" || ft == "wps") {
+		return AnydocEngineName
+	}
 	if IsSimpleFormat(ft) || ft == "pdf" {
 		return ""
 	}

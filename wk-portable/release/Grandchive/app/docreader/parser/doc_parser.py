@@ -118,6 +118,10 @@ class DocParser(Docx2Parser):
         with open(doc_path, "rb") as source:
             if source.read(8) != bytes.fromhex("d0cf11e0a1b11ae1"):
                 return None
+        if os.name == "nt":
+            from docreader.parser.winconvert import convert_office
+            return convert_office(Path(doc_path).read_bytes(), Path(doc_path).suffix)
+
         logger.info(f"Converting DOC to DOCX: {doc_path}")
 
         # Check if LibreOffice or OpenOffice is installed
@@ -237,8 +241,6 @@ class DocParser(Docx2Parser):
         return None
 
     def _try_find_soffice(self) -> Optional[str]:
-        if os.name == "nt":
-            return str(Path(os.environ["WEKNORA_ROOT"]) / "runtime/office/program/soffice.com")
         """Find LibreOffice/OpenOffice executable path
 
         Returns:

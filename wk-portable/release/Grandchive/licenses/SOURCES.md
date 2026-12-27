@@ -11,6 +11,7 @@
 | LibreOffice（MPL 2.0 等） | [26.2.7 源码](https://download.documentfoundation.org/libreoffice/src/26.2.7/) · [构建对应提交](https://git.libreoffice.org/core/+/08dfbf04dcac895fc3a8d30dbf5a00de1b9dda5e) |
 | OpenSearch | [3.3.2](https://github.com/opensearch-project/OpenSearch/tree/3.3.2) · [k-NN](https://github.com/opensearch-project/k-NN) |
 | CPython | [3.12.10](https://github.com/python/cpython/tree/v3.12.10) |
+| Firecrawl AnyDoc（MIT） | [0.2.5 源码](https://github.com/firecrawl/anydoc/tree/v0.2.5) · [Windows x64 Python 绑定](https://pypi.org/project/firecrawl-anydoc/0.2.5/) · [许可](licenses/anydoc-MIT.txt) |
 | DuckDB | [1.5.2](https://github.com/duckdb/duckdb/tree/v1.5.2) · [Excel](https://github.com/duckdb/duckdb-excel) · [Spatial](https://github.com/duckdb/duckdb-spatial) |
 | llama.cpp | [b8280](https://github.com/ggml-org/llama.cpp/tree/b8280) |
 | 本地向量模型 | [Qwen3-Embedding-0.6B-GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) · [gte-small-zh](https://huggingface.co/thenlper/gte-small-zh/tree/af7bd46fbb00b3a6963c8dd7f1786ddfbfbe973a)，后者由仓库中的 build_gte.py 量化 |
